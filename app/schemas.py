@@ -9,8 +9,8 @@ TitleStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 ShortCodeStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 DepartmentStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 ClassroomStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
-WeekdayStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 CommentStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+PasswordStr = Annotated[str, StringConstraints(min_length=8, max_length=128)]
 
 
 class StudentBase(BaseModel):
@@ -67,8 +67,24 @@ class TeacherBase(BaseModel):
         return value
 
 
-class TeacherCreate(TeacherBase):
-    pass
+class TeacherRegister(TeacherBase):
+    password: PasswordStr
+
+
+class TeacherUpdate(BaseModel):
+    first_name: NameStr | None = None
+    last_name: NameStr | None = None
+    email: EmailStr | None = None
+    department: DepartmentStr | None = None
+    password: PasswordStr | None = None
+    hired_on: date | None = None
+
+    @field_validator("hired_on")
+    @classmethod
+    def validate_hired_on(cls, value: date | None) -> date | None:
+        if value is not None and value > date.today():
+            raise ValueError("Hire date cannot be in the future")
+        return value
 
 
 class TeacherRead(TeacherBase):
@@ -77,14 +93,25 @@ class TeacherRead(TeacherBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class CourseBase(BaseModel):
+class TeacherLogin(BaseModel):
+    email: EmailStr
+    password: PasswordStr
+
+
+class TeacherAuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    teacher: TeacherRead
+
+
+class CoursePayload(BaseModel):
     title: TitleStr
     code: ShortCodeStr
     credits: int = Field(..., ge=1, le=10)
-    teacher_id: int
 
 
-class CourseCreate(CourseBase):
+class CourseCreate(CoursePayload):
     pass
 
 
@@ -92,27 +119,21 @@ class CourseUpdate(BaseModel):
     title: TitleStr | None = None
     code: ShortCodeStr | None = None
     credits: int | None = Field(default=None, ge=1, le=10)
-    teacher_id: int | None = None
 
 
-class CourseRead(CourseBase):
+class CourseRead(CoursePayload):
     id: int
+    teacher_id: int
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ClassSessionBase(BaseModel):
     course_id: int
+    session_date: date
     classroom: ClassroomStr
-    weekday: WeekdayStr
     start_time: time
     end_time: time
-    capacity: int = Field(..., gt=0)
-
-    @field_validator("weekday")
-    @classmethod
-    def normalize_weekday(cls, value: str) -> str:
-        return value.capitalize()
 
     @model_validator(mode="after")
     def validate_time_range(self) -> "ClassSessionBase":
@@ -123,6 +144,20 @@ class ClassSessionBase(BaseModel):
 
 class ClassSessionCreate(ClassSessionBase):
     pass
+
+
+class ClassSessionUpdate(BaseModel):
+    course_id: int | None = None
+    session_date: date | None = None
+    classroom: ClassroomStr | None = None
+    start_time: time | None = None
+    end_time: time | None = None
+
+    @model_validator(mode="after")
+    def validate_time_range(self) -> "ClassSessionUpdate":
+        if self.start_time is not None and self.end_time is not None and self.end_time <= self.start_time:
+            raise ValueError("End time must be later than start time")
+        return self
 
 
 class ClassSessionRead(ClassSessionBase):
@@ -177,8 +212,9 @@ class GradeDetails(BaseModel):
     student_name: str
     course_code: str
     course_title: str
+    class_session_id: int
+    session_date: date
     classroom: str
-    weekday: str
 
 
 class CourseDetails(BaseModel):

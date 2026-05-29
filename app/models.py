@@ -43,6 +43,7 @@ class Teacher(Base):
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
     department: Mapped[str] = mapped_column(String(150), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     hired_on: Mapped[date] = mapped_column(Date, nullable=False)
 
     courses: Mapped[list["Course"]] = relationship(back_populates="teacher")
@@ -73,20 +74,17 @@ class Course(Base):
 class ClassSession(Base):
     __tablename__ = "class_sessions"
     __table_args__ = (
-        UniqueConstraint("course_id", "weekday", "start_time", "classroom", name="uq_class_schedule"),
-        CheckConstraint("capacity > 0", name="ck_class_capacity"),
+        UniqueConstraint("course_id", "session_date", "start_time", "classroom", name="uq_class_schedule"),
         CheckConstraint("length(trim(classroom)) > 0", name="ck_classroom_not_blank"),
-        CheckConstraint("length(trim(weekday)) > 0", name="ck_weekday_not_blank"),
         CheckConstraint("end_time > start_time", name="ck_class_time_order"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True)
+    session_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     classroom: Mapped[str] = mapped_column(String(50), nullable=False)
-    weekday: Mapped[str] = mapped_column(String(20), nullable=False)
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
     end_time: Mapped[time] = mapped_column(Time, nullable=False)
-    capacity: Mapped[int] = mapped_column(Integer, nullable=False)
 
     course: Mapped["Course"] = relationship(back_populates="class_sessions")
     grades: Mapped[list["Grade"]] = relationship(
@@ -101,6 +99,7 @@ class Grade(Base):
     __table_args__ = (
         CheckConstraint("value BETWEEN 0 AND 100", name="ck_grades_value"),
         CheckConstraint("comment IS NULL OR length(trim(comment)) > 0", name="ck_grades_comment_not_blank"),
+        UniqueConstraint("student_id", "class_session_id", name="uq_grades_student_class_session"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
